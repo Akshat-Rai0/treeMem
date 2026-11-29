@@ -1,0 +1,9 @@
+{
+  "memory_count": 5882,
+  "timings_ms": {
+    "commit_ms": 1548.0960429704282,
+    "place_ms": 46604.01404477307,
+    "remember_ms": 342380.92279349803
+  },
+  "vault": "benchmark_suite/results/test_v2/vault"
+}

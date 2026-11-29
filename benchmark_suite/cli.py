@@ -125,7 +125,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     if args.experiment == "retrieval":
         res = run_retrieval(Path(args.dataset), Path(args.out), args.arms, args.split, args.k, args.limit, args.repetitions, config={}, rebuild_vault=args.rebuild_vault)
     elif args.experiment == "budget":
-        res = run_budget(Path(args.dataset), Path(args.out), args.arms, args.budgets or list(DEFAULT_BUDGETS), args.split, candidate_k=args.candidate_k, limit=args.limit, repetitions=args.repetitions, config={}, rebuild_vault=args.rebuild_vault, answers=args.answers)
+        run_config = json.loads(args.config) if getattr(args, "config", None) else {}
+        res = run_budget(Path(args.dataset), Path(args.out), args.arms, args.budgets or list(DEFAULT_BUDGETS), args.split, candidate_k=args.candidate_k, limit=args.limit, repetitions=args.repetitions, config=run_config, rebuild_vault=args.rebuild_vault, answers=args.answers)
     elif args.experiment == "diagnose":
         res = run_diagnose(Path(args.dataset), Path(args.out), args.arms, args.split, limit=args.limit, candidate_k=args.candidate_k, check_contamination=not args.no_contamination_check, rebuild_vault=args.rebuild_vault)
     elif args.experiment == "scaling":
@@ -214,6 +215,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     p.add_argument("--rebuild-vault", action="store_true")
     p.add_argument("--answers", action="store_true",
                    help="budget experiment only: grade an offline extractive answer per packed budget")
+    p.add_argument("--config", default=None,
+                   help="budget experiment only: JSON object of runner/adapter config "
+                        "(e.g. '{\"treemem_embedding\": \"sentence-transformers\", "
+                        "\"guided_abstain_threshold\": 0.4}')")
     p.add_argument("--no-contamination-check", action="store_true")
     p.add_argument("--model", default=None)
 

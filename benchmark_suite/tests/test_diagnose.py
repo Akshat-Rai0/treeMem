@@ -8,6 +8,7 @@ import pytest
 
 from benchmark_suite.adapters.treemem import TreeMemGuidedRetriever, TreeMemSearchRetriever, TreeMemVault, build_arm
 from benchmark_suite.reporting.report import aggregate_experiment
+from benchmark_suite.runners.budget import run_budget
 from benchmark_suite.runners.diagnose import _aggregate_diagnose, contamination_check, run_diagnose
 from benchmark_suite.tests.test_budget import _tiny_dataset  # noqa: F401  (fixture helper)
 from benchmark_suite.schemas import MemoryRecord, memory_path_for
@@ -62,6 +63,59 @@ def test_guided_fallback_still_returns_hits(tmp_path):
     res = g.retrieve("Alice morning meetings", k=10)
     meta = res.metadata or {}
     assert meta.get("disable_fallback") is False
+
+
+def test_guided_abstention_threshold_abstains_everything(tmp_path):
+    """A threshold above the max possible overlap forces abstention: empty
+    items and empty budget_units so the packer sees no context."""
+    vault = TreeMemVault(_vault_memories(), tmp_path / "vault", rebuild=True)
+    g = TreeMemGuidedRetriever(vault, abstain_threshold=1.1)
+    res = g.retrieve("Alice morning meetings", k=10)
+    meta = res.metadata or {}
+    assert meta.get("abstained") is True
+    assert res.items == []
+    assert meta.get("budget_units") == []
+    assert "evidence_overlap" in meta
+
+
+def test_guided_abstention_threshold_zero_never_abstains(tmp_path):
+    vault = TreeMemVault(_vault_memories(), tmp_path / "vault", rebuild=True)
+    g = TreeMemGuidedRetriever(vault, abstain_threshold=0.0)
+    res = g.retrieve("Alice morning meetings", k=10)
+    meta = res.metadata or {}
+    assert meta.get("abstained") is False
+    assert meta.get("evidence_overlap") is not None
+
+
+def test_search_abstention_threshold(tmp_path):
+    from benchmark_suite.adapters.treemem import TreeMemSearchRetriever
+    vault = TreeMemVault(_vault_memories(), tmp_path / "vault", rebuild=True)
+    s = TreeMemSearchRetriever(vault, abstain_threshold=1.1)
+    res = s.retrieve("Alice morning meetings", k=10)
+    meta = res.metadata or {}
+    assert meta.get("abstained") is True
+    assert res.items == []
+
+
+def test_build_arm_reads_abstain_config(tmp_path):
+    vault = TreeMemVault(_vault_memories(), tmp_path / "vault", rebuild=True)
+    g = build_arm("treemem_guided", _vault_memories(), vault, k=10,
+                  config={"guided_abstain_threshold": 1.1})
+    res = g.retrieve("Alice morning meetings", k=10)
+    assert (res.metadata or {}).get("abstained") is True
+
+
+def test_run_budget_abstain_config_produces_empty_context(tmp_path):
+    ds = _tiny_dataset(tmp_path)
+    out = tmp_path / "out_abstain"
+    res = run_budget(ds, out, arms=["treemem_guided"], budgets=[256], split="test",
+                     config={"guided_abstain_threshold": 1.1})
+    assert res["completed"] == 2
+    rows = [json.loads(l) for l in (out / "episodes.jsonl").read_text().splitlines() if l.strip()]
+    for r in rows:
+        assert r["tokens_used"] == 0
+        assert r["packed_memory_ids"] == []
+        assert r["metrics"]["recall_budget"] == 0.0
 
 
 def test_run_diagnose_smoke(tmp_path):

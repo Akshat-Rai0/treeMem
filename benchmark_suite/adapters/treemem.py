@@ -48,12 +48,28 @@ def gate_overlap_score(text: str, query: str) -> float:
     return total / len(groups)
 
 
+def evidence_overlap(items: Sequence[RetrievedItem], query: str) -> float:
+    """Best query-coverage score across retrieved item texts (0.0 when empty).
+
+    Uses the same gate-style scoring as descent decisions: each query content
+    word group contributes 1.0 on a literal match, 0.5 on a synonym match.
+    """
+    best = 0.0
+    for it in items:
+        score = gate_overlap_score(it.text or "", query)
+        if score > best:
+            best = score
+    return best
+
+
 class TreeMemVault:
     """Builds and caches a TreeMem vault for a memory corpus."""
 
-    def __init__(self, memories: Sequence[MemoryRecord], vault_root: Path, rebuild: bool = False):
+    def __init__(self, memories: Sequence[MemoryRecord], vault_root: Path, rebuild: bool = False,
+                 embedding_provider: Optional[Any] = None):
         self.memories = list(memories)
         self.vault_root = Path(vault_root)
+        self.embedding_provider = embedding_provider
         self.mapping_path = self.vault_root.parent / "entry_map.json"
         self.meta_path = self.vault_root.parent / "vault_meta.json"
         self.entry_to_memory: Dict[str, str] = {}
@@ -62,7 +78,7 @@ class TreeMemVault:
         if not rebuild and self.vault_root.exists() and self.mapping_path.exists():
             try:
                 self.entry_to_memory = json.loads(self.mapping_path.read_text())
-                self.manager = TreeManager(self.vault_root)
+                self.manager = TreeManager(self.vault_root, embedding_provider=self.embedding_provider)
                 return
             except Exception:
                 pass
@@ -72,7 +88,7 @@ class TreeMemVault:
         if self.vault_root.exists():
             shutil.rmtree(self.vault_root)
         self.vault_root.parent.mkdir(parents=True, exist_ok=True)
-        mgr = TreeManager(self.vault_root)
+        mgr = TreeManager(self.vault_root, embedding_provider=self.embedding_provider)
         self.entry_to_memory = {}
         self.fact_to_memory = {}
         timings = {"remember_ms": 0.0, "place_ms": 0.0, "commit_ms": 0.0}
@@ -344,7 +360,8 @@ class TreeMemGuidedRetriever:
     name = "treemem_guided"
 
     def __init__(self, vault: TreeMemVault, max_depth: int = 4, disable_fallback: bool = False,
-                 global_search_limit: int = 0, name: Optional[str] = None):
+                 global_search_limit: int = 0, name: Optional[str] = None,
+                 abstain_threshold: Optional[float] = None):
         self.vault = vault
         self.max_depth = max_depth
         self.disable_fallback = disable_fallback
@@ -352,6 +369,10 @@ class TreeMemGuidedRetriever:
         # search over the whole vault (the reviewer's parent-bypass idea):
         # hierarchy first, global lexical hits fill whatever budget remains.
         self.global_search_limit = max(0, int(global_search_limit))
+        # When set, retrieve() returns an empty payload if the best evidence
+        # overlap falls below this threshold — a calibrated abstention gate for
+        # queries the vault cannot answer (negative/abstain queries).
+        self.abstain_threshold = abstain_threshold
         if name:
             self.name = name
         # NOTE: disable_fallback is applied post-hoc in retrieve() by ignoring
@@ -406,6 +427,8 @@ class TreeMemGuidedRetriever:
                     global_hits += 1
                     items.append(RetrievedItem(memory_id=mid, score=float(hit.get("score") or 0.0), rank=rank, text=text, path=hit.get("path"), source=f"{self.name}:global"))
         # Include final summary as weak context item only if it maps to a known memory (rare).
+        overlap = evidence_overlap(items, qtext)
+        abstained = self.abstain_threshold is not None and overlap < self.abstain_threshold
         meta = {
             "stopped_reason": payload.get("stopped_reason"),
             "steps": payload.get("steps"),
@@ -417,7 +440,16 @@ class TreeMemGuidedRetriever:
             "global_search_limit": self.global_search_limit,
             "global_hits": global_hits,
             "payload_tokens_final": payload.get("tokens"),
+            "evidence_overlap": overlap,
+            "abstain_threshold": self.abstain_threshold,
+            "abstained": abstained,
         }
+        if abstained:
+            # Return no context units at all: the query looks unanswerable from
+            # this vault, so packing should see an empty payload rather than
+            # budget-filling noise.
+            meta["budget_units"] = []
+            return finalize_result(self.name, qid, [], timings, meta)
         meta["budget_units"] = self._budget_units(payload, suppress_fallback=self.disable_fallback,
                                                   global_result=gres if self.global_search_limit > 0 else None)
         return finalize_result(self.name, qid, items[:k], timings, meta)
@@ -474,11 +506,13 @@ class TreeMemBeamRetriever:
 
     name = "treemem_beam"
 
-    def __init__(self, vault: TreeMemVault, beam_width: int = 6, max_depth: int = 4, expand_limit: int = 50):
+    def __init__(self, vault: TreeMemVault, beam_width: int = 6, max_depth: int = 4, expand_limit: int = 50,
+                 abstain_threshold: Optional[float] = None):
         self.vault = vault
         self.beam_width = max(1, int(beam_width))
         self.max_depth = max(0, int(max_depth))
         self.expand_limit = expand_limit
+        self.abstain_threshold = abstain_threshold
 
     def _collect_facts(self, path: str, reveal: bool) -> List[RetrievedItem]:
         mgr = self.vault.manager
@@ -569,15 +603,23 @@ class TreeMemBeamRetriever:
             if it.memory_id not in used:
                 used.add(it.memory_id)
                 merged.append(it)
-        meta = {"beam_width": self.beam_width, "max_depth": self.max_depth, "expansions": expansions, "visited": len(visited), "beam_slots": len(beam_items)}
+        overlap = evidence_overlap(merged, qtext)
+        abstained = self.abstain_threshold is not None and overlap < self.abstain_threshold
+        meta = {"beam_width": self.beam_width, "max_depth": self.max_depth, "expansions": expansions,
+                "visited": len(visited), "beam_slots": len(beam_items),
+                "evidence_overlap": overlap, "abstain_threshold": self.abstain_threshold,
+                "abstained": abstained}
+        if abstained:
+            return finalize_result(self.name, qid, [], {}, meta)
         return finalize_result(self.name, qid, merged, {}, meta)
 
 
 class TreeMemSearchRetriever:
     name = "treemem_search"
 
-    def __init__(self, vault: TreeMemVault):
+    def __init__(self, vault: TreeMemVault, abstain_threshold: Optional[float] = None):
         self.vault = vault
+        self.abstain_threshold = abstain_threshold
 
     def retrieve(self, query: QueryRecord | str, k: int = 10, reveal: bool = False) -> RetrievalResult:
         start = timer()
@@ -595,7 +637,13 @@ class TreeMemSearchRetriever:
             if not mid:
                 continue
             items.append(RetrievedItem(memory_id=mid, score=float(hit.get("score", 0.0)), rank=rank, text=hit.get("text", ""), path=hit.get("path", ""), source="treemem_search"))
-        meta = {"withheld_private": res.get("withheld_private", 0), "withheld_unplaced": res.get("withheld_unplaced", 0), "count": res.get("count", 0)}
+        overlap = evidence_overlap(items, qtext)
+        abstained = self.abstain_threshold is not None and overlap < self.abstain_threshold
+        meta = {"withheld_private": res.get("withheld_private", 0), "withheld_unplaced": res.get("withheld_unplaced", 0),
+                "count": res.get("count", 0), "evidence_overlap": overlap,
+                "abstain_threshold": self.abstain_threshold, "abstained": abstained}
+        if abstained:
+            return finalize_result(self.name, qid, [], {"search_ms": elapsed}, meta)
         return finalize_result(self.name, qid, items, {"search_ms": elapsed}, meta)
 
 
@@ -620,26 +668,32 @@ def build_arm(arm: str, memories: Sequence[MemoryRecord], vault: Optional[TreeMe
         if vault is None:
             raise ValueError("treemem_manual requires a vault")
         return TreeMemManualRetriever(vault, max_steps=config.get("manual_max_steps", 8))
+    guided_abstain = config.get("guided_abstain_threshold")
     if arm == "treemem_guided":
         if vault is None:
             raise ValueError("treemem_guided requires a vault")
-        return TreeMemGuidedRetriever(vault, max_depth=config.get("guided_max_depth", 4), disable_fallback=False)
+        return TreeMemGuidedRetriever(vault, max_depth=config.get("guided_max_depth", 4), disable_fallback=False,
+                                      abstain_threshold=guided_abstain)
     if arm == "treemem_guided_no_fallback":
         if vault is None:
             raise ValueError("treemem_guided_no_fallback requires a vault")
-        return TreeMemGuidedRetriever(vault, max_depth=config.get("guided_max_depth", 4), disable_fallback=True)
+        return TreeMemGuidedRetriever(vault, max_depth=config.get("guided_max_depth", 4), disable_fallback=True,
+                                      abstain_threshold=guided_abstain)
     if arm == "treemem_guided_plus_global":
         if vault is None:
             raise ValueError("treemem_guided_plus_global requires a vault")
         return TreeMemGuidedRetriever(
             vault, max_depth=config.get("guided_max_depth", 4), disable_fallback=False,
-            global_search_limit=config.get("plus_global_limit", 20), name="treemem_guided_plus_global")
+            global_search_limit=config.get("plus_global_limit", 20), name="treemem_guided_plus_global",
+            abstain_threshold=guided_abstain)
     if arm == "treemem_beam":
         if vault is None:
             raise ValueError("treemem_beam requires a vault")
-        return TreeMemBeamRetriever(vault, beam_width=config.get("beam_width", 6), max_depth=config.get("guided_max_depth", 4))
+        return TreeMemBeamRetriever(vault, beam_width=config.get("beam_width", 6),
+                                    max_depth=config.get("guided_max_depth", 4),
+                                    abstain_threshold=config.get("beam_abstain_threshold"))
     if arm == "treemem_search":
         if vault is None:
             raise ValueError("treemem_search requires a vault")
-        return TreeMemSearchRetriever(vault)
+        return TreeMemSearchRetriever(vault, abstain_threshold=config.get("search_abstain_threshold"))
     raise ValueError(f"unknown arm: {arm}")

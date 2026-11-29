@@ -60,11 +60,25 @@ def run_budget(
     vault = None
     needs_vault = any(a.startswith("treemem_") for a in arms)
     vault_timings: Dict[str, Any] = {}
+    embedding_provider = None
     if needs_vault:
+        # Dense embeddings for the vault index are opt-in via config
+        # ("treemem_embedding": "sentence-transformers"|"deterministic"|"openai")
+        # or the TREEMEM_EMBEDDING_PROVIDER env var. None keeps the index
+        # lexical-only, matching previous benchmark runs.
+        from treemem.embeddings import get_embedding_provider
+        try:
+            embedding_provider = get_embedding_provider(provider_name=config.get("treemem_embedding"))
+        except Exception as exc:
+            print(f"warning: embedding provider unavailable, falling back to lexical-only: {exc}")
+            embedding_provider = None
         vault_root = out_dir / "vault"
         t0 = time.perf_counter()
-        vault = TreeMemVault(memories, vault_root, rebuild=rebuild_vault)
+        vault = TreeMemVault(memories, vault_root, rebuild=rebuild_vault,
+                             embedding_provider=embedding_provider)
         vault_timings["vault_build_ms"] = (time.perf_counter() - t0) * 1000
+        if embedding_provider is not None:
+            vault_timings["embedding_provider"] = getattr(embedding_provider, "name", str(embedding_provider))
         meta_path = vault_root.parent / "vault_meta.json"
         if meta_path.exists():
             vault_timings.update(json.loads(meta_path.read_text()).get("timings_ms", {}))
