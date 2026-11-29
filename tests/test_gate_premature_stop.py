@@ -7,7 +7,7 @@ from treemem.descent_gate import DescentGate, stem
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# A made-up vault, deliberately unrelated to examples/sample_memory.
+# A made-up vault, deliberately unrelated to the bundled demo vault.
 ROOT_SUMMARY = "Personal memory vault for Sam Ortiz, 30-year-old designer in Oslo."
 ROOT_CHILDREN = [
     {"label": "identity", "teaser": "Personal bio and contact"},
@@ -25,7 +25,7 @@ def test_stem_is_light_and_generic():
     assert stem("is") == "is"
 
 
-# The real root of examples/sample_memory, where the failure was observed with gpt-oss-120b.
+# The real root of the bundled demo vault, where the failure was observed with gpt-oss-120b.
 SAMPLE_ROOT_SUMMARY = "Personal memory vault for Alex Mercer, 28-year-old software engineer in Metropolis."
 SAMPLE_ROOT_CHILDREN = [
     {"label": "identity", "teaser": "Personal bio and contact"},
@@ -92,7 +92,7 @@ def _load_offline():
 
 def test_offline_gate_check_guards():
     offline = _load_offline()
-    vault = ROOT / "examples" / "sample_memory"
+    vault = ROOT / "src" / "treemem" / "demo" / "sample_memory"
     results = {}
     for set_name in ("dev", "heldout"):
         questions, grade_answer = offline.load_questions(set_name)

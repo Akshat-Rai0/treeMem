@@ -5,7 +5,7 @@ from treemem.index import SearchIndex, _SKLEARN_AVAILABLE
 
 pytestmark = pytest.mark.skipif(
     not _SKLEARN_AVAILABLE,
-    reason="scikit-learn is not installed; install treemem[gate] to run hybrid semantic placement tests",
+    reason="scikit-learn is not installed; install scikit-learn to run hybrid semantic placement tests",
 )
 
 

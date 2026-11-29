@@ -7,7 +7,7 @@ import pytest
 
 from treemem.tree_manager import TreeManager
 
-SAMPLE_VAULT = Path(__file__).resolve().parent.parent / "examples" / "sample_memory"
+SAMPLE_VAULT = Path(__file__).resolve().parent.parent / "src" / "treemem" / "demo" / "sample_memory"
 
 
 def _copy_vault(tmp_path: Path) -> Path:

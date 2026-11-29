@@ -10,7 +10,7 @@ from treemem.tree_manager import TreeManager
 @pytest.fixture
 def test_app():
     from pathlib import Path
-    sample_vault = Path("examples/sample_memory")
+    sample_vault = Path(__file__).resolve().parent.parent / "src" / "treemem" / "demo" / "sample_memory"
     mgr = TreeManager(sample_vault)
     token = "secret-test-token"
     app = create_app(mgr, token)

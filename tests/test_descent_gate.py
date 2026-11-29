@@ -12,7 +12,7 @@ def gate():
 
 
 def test_synonym_map_contains_no_sample_memory_tokens():
-    """Verify that _SYNONYM_MAP contains no leaked tokens from examples/sample_memory."""
+    """Verify that _SYNONYM_MAP contains no leaked tokens from the bundled demo vault."""
     banned_tokens = {"alex", "mercer", "apex", "metropolis", "treemem", "techcorp"}
     for key, synonyms in _SYNONYM_MAP.items():
         assert key not in banned_tokens, f"Banned key in _SYNONYM_MAP: {key}"

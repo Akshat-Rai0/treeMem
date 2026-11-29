@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-SAMPLE_VAULT = ROOT / "examples" / "sample_memory"
+SAMPLE_VAULT = ROOT / "src" / "treemem" / "demo" / "sample_memory"
 
 
 def _load_eval_module():

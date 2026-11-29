@@ -35,7 +35,7 @@ def test_compress_endpoint_uses_llm_caller_not_api_key(monkeypatch):
     monkeypatch.setattr("treemem.auto_compress.GroqSummarizerClient", _FakeSummarizer)
     monkeypatch.setattr("treemem.auto_compress.AutoCompressor", _FakeCompressor)
 
-    mgr = TreeManager(Path("examples/sample_memory"))
+    mgr = TreeManager(Path(__file__).resolve().parent.parent / "src" / "treemem" / "demo" / "sample_memory")
     client = TestClient(create_app(mgr, "token"))
     res = client.post("/api/node/compress", json={"path": "identity"}, headers={"Authorization": "Bearer token"})
     assert res.status_code == 200, res.text

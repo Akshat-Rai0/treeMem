@@ -10,7 +10,7 @@ from pathlib import Path
 def test_mcp_stdio_lifecycle(tmp_path):
     # Work on a copy: the server writes events into the vault, and the committed sample vault must stay untouched.
     vault_copy = tmp_path / "sample_memory"
-    shutil.copytree(Path("examples/sample_memory").resolve(), vault_copy)
+    shutil.copytree(Path(__file__).resolve().parent.parent / "src" / "treemem" / "demo" / "sample_memory", vault_copy)
     sample_vault = str(vault_copy)
     python_bin = sys.executable
 

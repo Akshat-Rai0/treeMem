@@ -19,7 +19,7 @@ from treemem.embeddings import DeterministicEmbeddingProvider, get_embedding_pro
 from treemem.index import SearchIndex
 from treemem.tree_manager import TreeManager
 
-SAMPLE = Path(__file__).resolve().parent.parent / "examples" / "sample_memory"
+SAMPLE = Path(__file__).resolve().parent.parent / "src" / "treemem" / "demo" / "sample_memory"
 
 # ---------------------------------------------------------------------------
 # Fixture helpers

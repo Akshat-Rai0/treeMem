@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from treemem.tree_manager import TreeManager
 from treemem.dashboard.server import create_app
 
-SAMPLE = Path(__file__).resolve().parent.parent / "examples" / "sample_memory"
+SAMPLE = Path(__file__).resolve().parent.parent / "src" / "treemem" / "demo" / "sample_memory"
 VALID_TOKEN = "test-token-race"
 
 
