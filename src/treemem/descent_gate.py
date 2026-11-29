@@ -19,7 +19,7 @@ except ImportError:
     _SKLEARN_AVAILABLE = False
     logger.warning(
         "scikit-learn is not installed; Heuristic Descent Gate falling back to lexical scoring. "
-        "Install with `pip install 'treemem[gate]'` for TF-IDF semantic scoring."
+        "Install with `pip install scikit-learn` for TF-IDF semantic scoring."
     )
 
 

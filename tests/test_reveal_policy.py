@@ -10,7 +10,7 @@ import treemem.mcp_layer as mcp_layer
 from treemem.reveal_policy import ENV_VAR, resolve_reveal
 from treemem.tree_manager import TreeManager
 
-SAMPLE_VAULT = Path(__file__).resolve().parent.parent / "examples" / "sample_memory"
+SAMPLE_VAULT = Path(__file__).resolve().parent.parent / "src" / "treemem" / "demo" / "sample_memory"
 SECRET = "987654321"
 
 

@@ -154,7 +154,7 @@ def format_gate_table(repo_root: Path) -> str:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
-    vault = repo_root / "examples" / "sample_memory"
+    vault = repo_root / "src" / "treemem" / "demo" / "sample_memory"
     lines = [
         "| Question set | Gate | Answerable from first call | Premature stops | Mean steps | Private leaks |",
         "|:---|:---|:---|:---|:---|:---|",

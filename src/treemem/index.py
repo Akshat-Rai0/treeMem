@@ -23,7 +23,7 @@ except ImportError:
     _SKLEARN_AVAILABLE = False
     logger.warning(
         "scikit-learn is not installed; candidate placement falling back to lexical-only scoring. "
-        "Install with `pip install 'treemem[gate]'` for hybrid TF-IDF scoring."
+        "Install with `pip install scikit-learn` for hybrid TF-IDF scoring."
     )
 
 from treemem.embeddings import (

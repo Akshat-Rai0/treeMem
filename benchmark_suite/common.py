@@ -27,7 +27,7 @@ def dependency_versions() -> Dict[str, str]:
     names = [
         "rank-bm25", "tiktoken", "scikit-learn", "sentence-transformers", "torch",
         "transformers", "numpy", "matplotlib", "scipy", "pandas", "pytest", "mcp",
-        "fastapi", "uvicorn", "httpx", "treemem",
+        "fastapi", "uvicorn", "httpx", "treemem-agent",
     ]
     out = {}
     try:

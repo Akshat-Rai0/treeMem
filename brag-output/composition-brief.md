@@ -11,7 +11,7 @@ Create a short launch-style brag video for TreeMem.
 
 ## Source Material
 - Project root: `/Users/bipinkumarrai/Desktop/EVERYTHING/CODING PROJECTS/ONGoing-PROJ/treeMem`
-- Primary files read: `README.md`, `pyproject.toml`, `src/treemem/dashboard/static/{index.html,styles.css,app.js}`, `src/treemem/cli.py`, `examples/sample_memory/**`
+- Primary files read: `README.md`, `pyproject.toml`, `src/treemem/dashboard/static/{index.html,styles.css,app.js}`, `src/treemem/cli.py`, `src/treemem/demo/sample_memory/**`
 - Product name: TreeMem
 - Tagline / strongest claim: "Hierarchical, agent-writable memory for LLM agents" — 99.36% token reduction at 10,000 memories; live X-Ray dashboard
 - Key UI or visual moment to recreate: the dashboard's Cytoscape graph — slate nodes, teal glowing recall path, dark `#090d16` chrome, token comparison meter, recall history list, inspector panel, health badge

@@ -16,7 +16,7 @@ This directory is a separate, reproducible benchmark harness for TreeMem. It mea
 
 ```bash
 python3 -m pip install -e .
-python3 -m pip install 'treemem[gate,embeddings,test]' matplotlib pandas scipy
+python3 -m pip install pytest hypothesis scikit-learn sentence-transformers matplotlib pandas scipy
 ```
 
 Dense and reranked arms require local model weights (`all-MiniLM-L6-v2`, `ms-marco-MiniLM-L-6-v2`). They are optional and cached locally after first use; if unavailable the arm records `error` instead of substituting another model. No paid/API LLM calls are enabled by default.

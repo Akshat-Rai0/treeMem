@@ -1112,7 +1112,7 @@ def main() -> None:
     parser.add_argument("--arms", default=",".join(DEFAULT_ARMS), help="Comma-separated: flat,tree,tree_follow,rag_bm25 (default: flat,tree,tree_follow)")
     parser.add_argument("--runs", type=int, default=1, help="Repeat the whole evaluation N times (mean/std reported).")
     parser.add_argument("--model", default=DEFAULT_MODEL)
-    parser.add_argument("--vault", default="examples/sample_memory")
+    parser.add_argument("--vault", default="src/treemem/demo/sample_memory")
     parser.add_argument("--questions", default=None, help="Path to custom questions JSON file (or auto-detect from {vault}_questions.json)")
     parser.add_argument("--out-dir", default="bench/results")
     parser.add_argument("--limit", type=int, default=0, help="Only use the first N questions (quick check).")

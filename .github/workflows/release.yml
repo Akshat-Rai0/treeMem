@@ -1,0 +1,152 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Verify tag matches package version
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          package_version="$(uv run --no-project --python 3.12 python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          if [ "$tag_version" != "$package_version" ]; then
+            echo "Tag version v$tag_version does not match pyproject version $package_version" >&2
+            exit 1
+          fi
+
+      - name: Check lockfile is current
+        run: uv lock --check
+
+  test:
+    needs: verify
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python ${{ matrix.python-version }}
+        run: uv python install ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          uv venv --python ${{ matrix.python-version }}
+          uv pip install -e . pytest hypothesis
+
+      - name: Run test suite
+        run: |
+          uv run pytest -q
+
+      - name: Check sample memory vault invariants
+        run: |
+          uv run python -m treemem.cli check src/treemem/demo/sample_memory
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Build distributions
+        run: uv build . --sdist --wheel --out-dir dist
+
+      - name: Verify bundled package data in artifacts
+        run: |
+          uv run --no-project --python 3.12 python - <<'PY'
+          import tarfile
+          import zipfile
+          from pathlib import Path
+
+          dist = Path("dist")
+          wheels = list(dist.glob("*.whl"))
+          sdists = list(dist.glob("*.tar.gz"))
+          assert len(wheels) == 1, wheels
+          assert len(sdists) == 1, sdists
+
+          wheel_names = set(zipfile.ZipFile(wheels[0]).namelist())
+          required_wheel = {
+              "treemem/dashboard/static/index.html",
+              "treemem/dashboard/static/app.js",
+              "treemem/dashboard/static/styles.css",
+              "treemem/dashboard/static/cytoscape.min.js",
+              "treemem/demo/sample_memory/summary.md",
+              "treemem/demo/sample_memory/identity/summary.md",
+              "treemem/demo/sample_memory/log/2026-10-23.md",
+          }
+          missing = required_wheel - wheel_names
+          assert not missing, f"missing wheel package data: {sorted(missing)}"
+
+          with tarfile.open(sdists[0]) as tf:
+              sdist_names = set(tf.getnames())
+          required_sdist_suffixes = (
+              "/src/treemem/dashboard/static/index.html",
+              "/src/treemem/demo/sample_memory/summary.md",
+              "/src/treemem/demo/sample_memory/log/2026-10-23.md",
+          )
+          missing_sdist = [
+              suffix
+              for suffix in required_sdist_suffixes
+              if not any(name.endswith(suffix) for name in sdist_names)
+          ]
+          assert not missing_sdist, f"missing sdist package data: {missing_sdist}"
+          PY
+
+      - name: Upload distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1

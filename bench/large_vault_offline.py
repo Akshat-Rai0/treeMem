@@ -182,7 +182,7 @@ def build_sample() -> Dict[str, Any]:
     gate_eval = _load("gate_offline_eval_for_large", ROOT / "bench" / "gate_offline_eval.py")
     questions, _grade = gate_eval.load_questions("all")
     work = Path(tempfile.mkdtemp(prefix="sample_vault_")) / "vault"
-    shutil.copytree(ROOT / "examples" / "sample_memory", work, ignore=shutil.ignore_patterns(".locks", ".events", "__pycache__", ".DS_Store"))
+    shutil.copytree(ROOT / "src" / "treemem" / "demo" / "sample_memory", work, ignore=shutil.ignore_patterns(".locks", ".events", "__pycache__", ".DS_Store"))
     return {"manager": TreeManager(work), "questions": questions}
 
 

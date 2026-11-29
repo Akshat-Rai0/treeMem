@@ -4,10 +4,12 @@ import argparse
 import asyncio
 import os
 import secrets
-import shutil
 import sys
+import tempfile
 import threading
 import time
+from importlib.resources import files
+from importlib.resources.abc import Traversable
 from pathlib import Path
 
 import uvicorn
@@ -25,6 +27,25 @@ def _write_dashboard_url_file(path: Path, url: str) -> None:
         os.write(fd, (url + "\n").encode("utf-8"))
     finally:
         os.close(fd)
+
+
+def _copy_resource_tree(source: Traversable, target: Path) -> None:
+    target.mkdir(parents=True, exist_ok=True)
+    for child in source.iterdir():
+        child_target = target / child.name
+        if child.is_dir():
+            _copy_resource_tree(child, child_target)
+        else:
+            child_target.write_bytes(child.read_bytes())
+
+
+def _demo_vault_dir() -> Path:
+    resource = files("treemem").joinpath("demo").joinpath("sample_memory")
+    if not resource.is_dir():
+        raise FileNotFoundError("Bundled TreeMem demo vault is missing from this package installation.")
+    target = Path(tempfile.mkdtemp(prefix="treemem_demo_"))
+    _copy_resource_tree(resource, target)
+    return target
 
 
 def cmd_init(args):
@@ -144,16 +165,8 @@ def cmd_serve(args):
     target = Path(args.path or "memory").resolve()
 
     if args.demo:
-        # Load sample demo memory
-        sample_src = Path(__file__).parent.parent.parent / "examples" / "sample_memory"
-        demo_dir = Path("/tmp/treemem_demo")
-        if demo_dir.exists():
-            shutil.rmtree(demo_dir)
-        if sample_src.exists():
-            shutil.copytree(sample_src, demo_dir)
-        else:
-            demo_dir.mkdir(parents=True, exist_ok=True)
-        target = demo_dir
+        # Load the sample demo memory bundled with the package.
+        target = _demo_vault_dir()
 
     mgr = TreeManager(target)
     token = secrets.token_urlsafe(16)

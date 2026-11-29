@@ -149,6 +149,8 @@ treemem/
     dashboard/
       server.py
       static/ (index.html, app.js, styles.css)
+    demo/
+      sample_memory/       (small demo vault bundled as package data)
   tests/
     test_invariants.py
     test_dirty_propagation.py
@@ -168,7 +170,6 @@ treemem/
     project_difination.md  how_it_should_work.md  system-wiring.md  UI.md  roadmap.md
   examples/
     AGENTS_md_block.md     (instruction-file fallback)
-    sample_memory/         (small demo vault)
 ```
 
 ## 10. Integration modes

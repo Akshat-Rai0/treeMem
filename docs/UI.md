@@ -118,7 +118,7 @@ Reads: `/api/tree`, `/api/node`, `/api/events`, `/api/stream`, `/api/health`, `/
 
 ## 10. Demo mode (for the GIF and README)
 
-- `treemem serve --demo` loads `examples/sample_memory/` and a scripted event file so the dashboard animates a canned sequence: "what's my name" (parent-stop, depth 0), "what's my age" (depth 2), one stale-parent case with the dirty border and the compress step clearing it.
+- `treemem serve --demo` loads the bundled `src/treemem/demo/sample_memory/` vault and a scripted event file so the dashboard animates a canned sequence: "what's my name" (parent-stop, depth 0), "what's my age" (depth 2), one stale-parent case with the dirty border and the compress step clearing it.
 - Record this sequence as the 60-second README GIF.
 
 ## 11. Out of scope for v1 UI

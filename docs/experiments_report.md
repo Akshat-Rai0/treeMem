@@ -37,7 +37,8 @@ red-team experiment.
 ## How to continue (in this order)
 
 ```
-pip install -e ".[test,gate]"
+pip install -e .
+pip install pytest hypothesis scikit-learn
 python bench/make_scaled_vault.py --all --seed 7        # about 3 minutes; vaults are git-ignored
 python bench/sanity_check.py --sizes 50 200             # must PASS before anything else
 python bench/run_scaling.py                             # resumable; safe to re-run after interruptions

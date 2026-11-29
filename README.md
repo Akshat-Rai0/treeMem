@@ -119,7 +119,22 @@ TreeMem is built around 8 strict structural invariants verified by [`treemem che
 ## 5. Quickstart in 3 Commands
 
 ### Step 1: Install TreeMem
-Requires Python 3.10+. We recommend using [`uv`](https://github.com/astral-sh/uv):
+Requires Python 3.10+. Install the published package:
+
+```bash
+pip install treemem-agent
+# or with uv
+uv pip install treemem-agent
+```
+
+Optional scoring/embedding upgrades are installed directly (there are no package extras):
+
+```bash
+pip install scikit-learn        # hybrid TF-IDF + lexical scoring
+pip install sentence-transformers  # local dense embeddings
+```
+
+For development from source:
 
 ```bash
 git clone https://github.com/Akshat-Rai0/treeMem.git
@@ -200,7 +215,7 @@ Add TreeMem to your agent harness configuration (e.g. Claude Desktop, Antigravit
 }
 ```
 
-> With `pipx`/`uvx` installed, `"command": "uvx"` and `"args": ["--from", "git+https://github.com/Akshat-Rai0/treeMem", "treemem", "serve", "/absolute/path/to/my_memory", "--mcp"]` runs TreeMem without a local install.
+> With `pipx`/`uvx` installed, `"command": "uvx"` and `"args": ["--from", "treemem-agent", "treemem", "serve", "/absolute/path/to/my_memory", "--mcp"]` runs TreeMem without a local install.
 
 ### The 12 MCP Tools
 

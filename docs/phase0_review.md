@@ -66,7 +66,7 @@ The primary risk in automatic descent (`follow=True`) is accidentally exposing p
    - Tests requiring scikit-learn must be cleanly decorated with `@pytest.mark.skipif(not _SKLEARN_AVAILABLE, reason=...)` so base environments run with 0 test failures.
 5. **Benchmark Leakage Elimination**:
    - Persona-specific tokens (`"alex"`, `"mercer"`, `"apex"`, `"metropolis"`, `"treemem"`) currently present in `_SYNONYM_MAP` in `descent_gate.py` must be purged. Only generic domain synonyms (e.g., `profession` $\rightarrow$ `job, career, work, role`) may remain.
-   - A dedicated unit test must assert that no tokens in `descent_gate.py` are derived from `examples/sample_memory/`.
+   - A dedicated unit test must assert that no tokens in `descent_gate.py` are derived from `src/treemem/demo/sample_memory/`.
 
 ---
 

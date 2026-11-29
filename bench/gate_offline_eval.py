@@ -112,7 +112,7 @@ def print_report(title: str, report: Dict[str, Any]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Offline descent-gate check (no API calls).")
-    parser.add_argument("--vault", default="examples/sample_memory")
+    parser.add_argument("--vault", default="src/treemem/demo/sample_memory")
     parser.add_argument("--compare", action="store_true", help="Also run the legacy gate (before the premature-stop fix).")
     parser.add_argument("--set", default="dev", choices=["dev", "heldout", "all"], help="Which question set to use.")
     parser.add_argument("--quiet", action="store_true", help="Only print the summary lines.")
