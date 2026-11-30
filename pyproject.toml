@@ -52,7 +52,8 @@ treemem = "treemem.cli:main"
 include-package-data = true
 
 [tool.setuptools.packages.find]
-where = ["src"]
+where = ["src", "."]
+include = ["treemem*", "benchmark_suite*"]
 
 [tool.setuptools.package-data]
 treemem = [
