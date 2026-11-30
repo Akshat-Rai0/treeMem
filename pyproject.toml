@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "treemem-agent"
-version = "0.1.0"
+version = "0.1.2"
 description = "Hierarchical, agent-writable memory for LLM agents exposed as an MCP server with an X-ray dashboard"
 authors = [{ name = "Akshat Rai" }]
 readme = "README.md"

@@ -20,4 +20,4 @@ def test_demo_vault_is_packaged():
 
 
 def test_version_is_exported():
-    assert treemem.__version__ == "0.1.0"
+    assert treemem.__version__ == "0.1.2"

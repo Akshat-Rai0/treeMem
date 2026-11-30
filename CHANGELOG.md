@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-11-30
+
+### Added
+- First release on PyPI as `treemem-agent`, published through GitHub Actions trusted publishing (OIDC).
+
+### Changed
+- Package version bumped to 0.1.2. There is no PyPI release for 0.1.0 or 0.1.1.
+
 ### Added (PyPI Packaging)
 - **Publishable distribution `treemem-agent`**: the PyPI package name is now `treemem-agent` while the import package and `treemem` console script stay unchanged. Added project URLs, license metadata, classifiers, and pinned runtime dependencies (`numpy`, `pydantic`, `httpx`, etc.).
 - **Bundled package data**: the dashboard static assets (`src/treemem/dashboard/static/`) and the demo vault (`src/treemem/demo/sample_memory/`) now ship inside the wheel/sdist, so `treemem serve --demo` works from an installed package.
