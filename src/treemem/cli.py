@@ -9,8 +9,8 @@ import tempfile
 import threading
 import time
 from importlib.resources import files
-from importlib.resources.abc import Traversable
 from pathlib import Path
+from typing import Any
 
 import uvicorn
 
@@ -29,7 +29,7 @@ def _write_dashboard_url_file(path: Path, url: str) -> None:
         os.close(fd)
 
 
-def _copy_resource_tree(source: Traversable, target: Path) -> None:
+def _copy_resource_tree(source: Any, target: Path) -> None:
     target.mkdir(parents=True, exist_ok=True)
     for child in source.iterdir():
         child_target = target / child.name
