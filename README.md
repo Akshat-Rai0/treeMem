@@ -3,7 +3,7 @@
 > **Hierarchical, agent-writable memory for LLM agents exposed as a Model Context Protocol (MCP) server, stored as a plain folder of human-readable Markdown, with a live local web dashboard that visualizes every recall.**
 
 [![CI](https://github.com/Akshat-Rai0/treeMem/actions/workflows/ci.yml/badge.svg)](https://github.com/Akshat-Rai0/treeMem/actions/workflows/ci.yml)
-[![Tests: 378 Passing](https://img.shields.io/badge/tests-378%20passed-brightgreen.svg)]()
+[![Tests: 446 Passing](https://img.shields.io/badge/tests-446%20passed-brightgreen.svg)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)]()
 [![MCP: 2024-11-05](https://img.shields.io/badge/MCP-compatible-purple.svg)](https://modelcontextprotocol.io/)
@@ -14,24 +14,28 @@
 
 ## Table of Contents
 
-1. [The Core Idea](#1-the-core-idea)
-2. [Why TreeMem? The Problem with Flat Memory & Naive RAG](#2-why-treemem-the-problem-with-flat-memory--naive-rag)
-3. [System Architecture](#3-system-architecture)
-4. [The 8 System Invariants](#4-the-8-system-invariants)
-5. [Quickstart in 3 Commands](#5-quickstart-in-3-commands)
-6. [Live X-Ray Dashboard](#6-live-x-ray-dashboard)
-7. [MCP Tool Reference & Harness Configuration](#7-mcp-tool-reference--harness-configuration)
-8. [Instruction-File Fallback (Zero-MCP Mode)](#8-instruction-file-fallback-zero-mcp-mode)
-9. [Vault Specification & File Formats](#9-vault-specification--file-formats)
-10. [CLI Reference](#10-cli-reference)
-11. [Benchmarks & Honest Evaluation](#11-benchmarks--honest-evaluation)
-12. [Testing & Crash Recovery](#12-testing--crash-recovery)
-13. [Limitations & Trade-offs](#13-limitations--trade-offs)
-14. [Roadmap](#14-roadmap)
+- [What is TreeMem](#what-is-treemem)
+- [Key features](#key-features)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Usage](#usage)
+  - [CLI](#cli)
+  - [MCP tools and harness setup](#mcp-tools-and-harness-setup)
+  - [Dashboard](#dashboard)
+  - [Vault format](#vault-format)
+  - [Path names](#path-names)
+  - [Zero-MCP fallback](#zero-mcp-fallback)
+- [How it works](#how-it-works)
+- [Benchmarks](#benchmarks)
+- [Development](#development)
+- [Limitations](#limitations)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [License](#license)
 
 ---
 
-## 1. The Core Idea
+## What is TreeMem
 
 When an agent needs information, dumping every memory ever recorded into context wastes thousands of prompt tokens and drowns out the prompt's instructions.
 
@@ -46,7 +50,7 @@ When an agent queries TreeMem, it starts at the root summary (`recall("/")`). If
 
 ---
 
-## 2. Why TreeMem? The Problem with Flat Memory & Naive RAG
+## Key features
 
 | Approach | Token Scaling | Topical Drill-down | Developer Observability | Privacy Guarantees |
 |:---|:---:|:---:|:---:|:---:|
@@ -55,7 +59,6 @@ When an agent queries TreeMem, it starts at the root summary (`recall("/")`). If
 | **Chronological Trees (OptMem)** | Balanced binary tree | ❌ No topical branches | ⚠️ Limited | ❌ No privacy masks |
 | **TreeMem 🌲** | **$O(\log N)$ descent** | ✅ **Agent-guided descent** | ✅ **Live Cytoscape X-Ray** | ✅ **Descent masks & leak guards** |
 
-### Key Differentiators:
 1. **Agent-Guided Descent (Parent-Stop)**: Recalling the root gives a parent summary and child teasers. The agent decides if the parent summary is sufficient or if it needs to descend into child branches.
 2. **Transparent, Zero-Lock-In Storage**: The memory vault is a standard directory of human-readable Markdown files with YAML frontmatter, 100% compatible with Obsidian and standard CLI tools (`cat`, `grep`).
 3. **Append-Only Ground Truth**: `log/YYYY-MM-DD.md` stores every fact permanently. The hierarchical tree is a derived, rebuildable cache.
@@ -65,7 +68,254 @@ When an agent queries TreeMem, it starts at the root summary (`recall("/")`). If
 
 ---
 
-## 3. System Architecture
+## Installation
+
+Requires Python 3.10+. Install the published package:
+
+```bash
+pip install treemem-agent
+# or with uv
+uv pip install treemem-agent
+```
+
+Verify the install works:
+
+```bash
+treemem --help
+```
+
+Optional scoring/embedding upgrades are installed directly (there are no package extras). `scikit-learn` is optional: without it TreeMem falls back to lexical-only scoring and prints a warning; installing it enables hybrid TF-IDF scoring:
+
+```bash
+pip install scikit-learn        # hybrid TF-IDF + lexical scoring
+pip install sentence-transformers  # local dense embeddings
+```
+
+---
+
+## Quick start
+
+### 1. Initialize a vault
+
+```bash
+treemem init ./my_memory
+```
+
+This creates `./my_memory/summary.md` and `./my_memory/log/`.
+
+### 2. Launch the dashboard or MCP server
+
+```bash
+# Live X-ray dashboard on port 8765
+treemem serve ./my_memory --port 8765
+
+# Or as a stdio MCP server for agent harnesses
+treemem serve ./my_memory --mcp
+```
+
+Open the authenticated URL printed in your terminal (e.g. `http://127.0.0.1:8765/?t=<token>`).
+
+> **Instant Demo**: To test the dashboard immediately without an agent or memory files:
+> ```bash
+> treemem serve --demo
+> ```
+> This loads an interactive sandbox with 28 topic nodes and plays an animated live recall sequence.
+
+### 3. Check vault health
+
+```bash
+treemem check ./my_memory
+```
+
+`check` asserts all 8 system invariants and exits 0 if the vault is clean, 1 if violated.
+
+---
+
+## Usage
+
+### CLI
+
+```bash
+# Initialize a new empty vault
+treemem init [path]
+
+# Assert all 8 system invariants (exits 0 if clean, 1 if violated)
+treemem check [path]
+
+# Reconstruct all nodes and facts from the append-only daily logs
+# Uses the placement journal (.placements.jsonl) as primary source,
+# falling back to hints when no journal record exists.
+treemem rebuild [path]
+
+# Automatically compress dirty nodes bottom-up using server-side LLM (Option B)
+treemem compress [path] [--node path]
+
+# Start the local web dashboard (live views plus two write actions: summary edit with
+# conflict detection, and per-node compress). With --mcp it runs inside the MCP process.
+treemem serve [path] --port 8765
+
+# Start dashboard with background auto-compressor daemon active
+treemem serve [path] --auto-compress
+
+# Launch as a stdio MCP server for agent harnesses (dashboard runs in-process by default)
+# The dashboard URL is written to <vault>/.dashboard_url with mode 0o600
+treemem serve [path] --mcp
+
+# Launch as MCP server without the dashboard
+treemem serve [path] --mcp --no-dashboard
+
+# Launch interactive demo sandbox with pre-built sample memory
+treemem serve --demo
+```
+
+### MCP tools and harness setup
+
+Add TreeMem to your agent harness configuration (e.g. Claude Desktop, Antigravity, Cursor, or Devin):
+
+#### Claude Desktop (`claude_desktop_config.json`) / Antigravity (`mcp_config.json`):
+```json
+{
+  "mcpServers": {
+    "treemem": {
+      "command": "treemem",
+      "args": ["serve", "/absolute/path/to/my_memory", "--mcp"]
+    }
+  }
+}
+```
+
+#### Cursor (`.cursor/mcp.json`) / VS Code (`.vscode/mcp.json` or user settings):
+```json
+{
+  "servers": {
+    "treemem": {
+      "command": "treemem",
+      "args": ["serve", "/absolute/path/to/my_memory", "--mcp"]
+    }
+  }
+}
+```
+
+> With `pipx`/`uvx` installed, `"command": "uvx"` and `"args": ["--from", "treemem-agent", "treemem", "serve", "/absolute/path/to/my_memory", "--mcp"]` runs TreeMem without a local install.
+
+#### The 12 MCP Tools
+
+| Tool | Parameters | Description |
+|:---|:---|:---|
+| `remember` | `fact: str, hint?: str, sensitivity?: str, supersedes?: str, retracts?: str, valid_from?: str, valid_to?: str` | Appends fact to today's log, returns entry ID and candidate topic paths. `sensitivity` can be "normal" (default) or "private". `supersedes`/`retracts` link this fact to an older `entry_id` (mutually exclusive); `valid_from`/`valid_to` set an ISO-8601 validity interval for `at=` queries. |
+| `retract` | `entry_id: str` | Tombstones a memory (delete/invalidate). The fact stays in the log but is hidden from reads unless `include_history=true`. |
+| `place` | `entry_id: str, path: str, sensitivity?: str, volatile?: bool` | Places fact into a leaf node and marks all ancestors `dirty`. `volatile` marks facts that can be transcluded without dirtying embedding parents. |
+| `recall` | `path: str = "/"`, `query?: str`, `follow?: bool`, `max_depth?: int`, `reveal?: bool`, `include_history?: bool`, `at?: str` | Reads node summary and 1-line child teasers (**never** child bodies). With `query` it adds the descent-gate verdict; with `follow=true` the server follows the gate read-only (never into private nodes) and returns where it stopped, in one call. `reveal=true` requests private details (honored only when server operator grants it). `include_history=true` shows superseded/retracted facts; `at=<ISO-8601>` returns facts valid at that time. |
+| `expand` | `path: str, reveal: bool = false, include_history?: bool, at?: str` | Drills down into child summaries or raw leaf facts. `reveal=true` is only honored when the server operator set `TREEMEM_ALLOW_REVEAL=1`; otherwise private content stays hidden and the result carries `reveal_denied`. `include_history`/`at` control superseded-fact and valid-time filtering as in `recall`. |
+| `compress` | `path: str, reveal: bool = false, include_history?: bool, at?: str` | Returns compression prompt and child text to clean a dirty node (Option A). `reveal=true` requests private details (honored only when server operator grants it). |
+| `auto_compress` | `path?: str` | (Optional) Compresses dirty nodes bottom-up using an external LLM (Groq); reads API keys from `.env`. |
+| `commit_summary` | `path: str, text: str` | Validates token cap, child list, and privacy before committing atomically. |
+| `search` | `query: str, limit: int = 10, reveal: bool = False, include_history?: bool, at?: str` | BM25 lexical search over log entries and leaves (fallback mechanism). Hits under private nodes are withheld unless `reveal=true` **and** the operator granted reveal (`TREEMEM_ALLOW_REVEAL=1`). Superseded/retracted hits are hidden unless `include_history=true`; `at=<ISO-8601>` filters by fact validity interval. |
+| `split` | `path: str, groups: dict` | Splits an overflowing node into subtopics to preserve branching caps. |
+| `rebuild` | `path?: str` | Reconstructs tree structure from append-only log files. Uses the placement journal as primary source, falling back to hints. |
+| `status` | *None* | Session-start health report with total nodes, facts, and dirty count. |
+
+**Reveal policy.** The model must not be able to grant itself access to private data, so `reveal=true` in a tool call is a *request*, not a switch. The MCP server honors it only when a human starts it with `TREEMEM_ALLOW_REVEAL=1`. Without that, `expand`, `compress`, and `search` return `reveal_denied: true` plus a note telling the agent to ask the user. Direct Python callers (tests, CLI, dashboard with its own token) use `TreeManager` directly and are not affected.
+
+**Privacy rules.** A node marked `sensitivity: private` hides its content from all read operations unless reveal is granted. Privacy is inherited: a normal node under a private parent is treated as private. The index withholds unplaced private entries from search. The AutoCompressor never sends private content to external LLMs unless reveal is granted. The placement journal records sensitivity so rebuild preserves it. `commit_summary` never trusts agent-written teasers for private children: the server overwrites them with `contains private details, expand to view` (the result lists `teasers_overwritten`), and teasers of normal children are scanned for exact private facts and private numbers (3+ digits) before the write is accepted.
+
+> **Note on Summarization Modes**:
+> * **Default Mode (Option A)**: TreeMem hosts zero models and requires zero external API keys. The client agent generates the summary text and commits it via `commit_summary`.
+> * **Pluggable Auto-Compressor (`auto_compress` / Option B)**: An optional background engine that uses an external LLM (Groq) to clean dirty nodes bottom-up. Requires `GROQ_API_KEY_1` or `GROQ_API_KEY` set in `.env` (which is git-ignored).
+
+### Dashboard
+
+TreeMem includes a local web dashboard with two write actions (summary edit with conflict detection, per-node compress) served directly by the server:
+
+- **Graph Canvas**: Interactive Cytoscape.js canvas supporting both top-down **Hierarchical Tree** and **Radial** layouts.
+- **Visual Encoding**:
+  - **Teal Glow**: Traversed nodes and edges in the current recall path.
+  - **Dashed Border**: Dirty nodes whose child facts have updated.
+  - **Lock Icon**: Private nodes protected from ancestor leaks.
+  - **Node Size**: Dynamically scaled based on token count (clamped 40–150 tokens).
+- **Inspector Panel**: Click any node to view its frontmatter metadata, summary, child teasers, and recent log events.
+- **Token Comparison Meter**: Shows exact tokens consumed by the current descent vs. a flat dump baseline of all leaf facts.
+- **Time-Travel Replay Bar**: Step through multi-hop recalls forward and backward, with adjustable playback speeds (0.5x, 1x, 2x).
+- **Health Indicator**: Real-time badge asserting invariant compliance (Green = Clean, Amber = Dirty nodes pending compression, Red = Invariant violation).
+
+### Vault format
+
+#### Node specification (`<path>/summary.md`)
+```markdown
+---
+name: projects
+aliases: [software, coding, portfolio]
+dirty: false
+updated: 2026-10-23T12:00:00Z
+tokens: 82
+sensitivity: normal
+children_cap: 10
+---
+Portfolio projects including TreeMem, an MCP hierarchical memory server.
+
+## Children
+- [[treemem]] - Hierarchical agent-writable memory system
+- [[sidecar]] - Molecular structure viewer plugin
+
+## Facts
+- Completed Phase 1 core storage and invariant tests (log: 2026-10-23#001)
+```
+
+#### Daily log specification (`log/YYYY-MM-DD.md`)
+```markdown
+- 001 | 10:12:03Z | session=default | fact: Building TreeMem MCP server | hint: projects/treemem
+- 002 | 10:15:22Z | session=default | fact: Favorite language is Python | hint: skills/python
+```
+
+### Path names
+
+TreeMem path segments (node names) follow these rules:
+
+- **Length**: 1 to 100 characters after NFC Unicode normalization
+- **First character**: Must be a Unicode letter or digit (`str.isalnum()`)
+- **Allowed characters**: Letters, digits, combining marks (Unicode category starting with "M"), or: underscore (`_`), hyphen (`-`), dot (`.`), plus (`+`), hash (`#`), space
+- **No leading or trailing spaces**: Spaces are allowed only in the middle of the name
+- **No two consecutive dots**: `..` is forbidden within a segment
+- **Reserved names**: The segment `log` is reserved for the log directory
+- **Hidden files**: Segments starting with `.` are rejected
+- **Special characters**: `/`, `\`, NUL, and control characters are forbidden
+- **Maximum depth**: Paths can have at most 8 segments deep
+
+Examples of valid names: `node.js`, `C++`, `q3_résumé`, `मशीन लर्निंग`, `a.b+c#d`
+
+The entire path is normalized to NFC (Unicode composed form) so that `résumé` typed in different ways maps to the same directory.
+
+**Case collisions are rejected.** A name that differs from an existing sibling only by letter case (`docs` vs `Docs`) is refused by `place` and `split`, because case-insensitive filesystems (macOS default, Windows) would map both to one directory while the tree treated them as two nodes. The error names the existing spelling to use.
+
+### Zero-MCP fallback
+
+If your harness does not support MCP or you prefer standard file execution, provide your agent with the following system prompt block (found in [`examples/AGENTS_md_block.md`](examples/AGENTS_md_block.md)):
+
+```markdown
+# TreeMem Memory Protocol
+
+You have access to a persistent hierarchical memory vault located at `memory/`.
+
+## 1. Reading Memory (Parent-First Descent)
+1. Read the root catalog first:
+   cat memory/summary.md
+2. Check if the root summary or child teasers under `## Children` answer the question.
+   If yes, STOP immediately (Parent-Stop).
+3. If more detail is required, inspect only the relevant child topic:
+   cat memory/<topic>/summary.md
+4. Only read leaf notes if raw facts are required.
+
+## 2. Storing New Facts
+1. Append to today's daily log file (`memory/log/YYYY-MM-DD.md`):
+   echo "- <next_id> | $(date -u +%H:%M:%SZ) | session=agent | fact: <text> | hint: <topic>" >> memory/log/$(date -u +%Y-%m-%d).md
+2. Place the fact in the appropriate leaf node:
+   echo "- <text> (log: $(date -u +%Y-%m-%d)#<next_id>)" >> memory/<topic>/summary.md
+3. Set `dirty: true` in the YAML frontmatter of the leaf node and all ancestor directories up to the root.
+```
+
+---
+
+## How it works
 
 ```
 Agent Harness (Antigravity / Devin / Claude Desktop / Cursor)
@@ -101,11 +351,9 @@ Agent Harness (Antigravity / Devin / Claude Desktop / Cursor)
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
----
+### The 8 system invariants
 
-## 4. The 8 System Invariants
-
-TreeMem is built around 8 strict structural invariants verified by [`treemem check`](#10-cli-reference) and enforced continuously across all test suites:
+TreeMem is built around 8 strict structural invariants verified by [`treemem check`](#cli) and enforced continuously across all test suites:
 
 1. **Node Completeness**: Every directory under the vault root (except `log/` and hidden folders) contains a valid `summary.md` with YAML frontmatter.
 2. **Log Ground Truth**: Every fact in every node references an existing, valid log entry ID (`YYYY-MM-DD#line`).
@@ -116,261 +364,11 @@ TreeMem is built around 8 strict structural invariants verified by [`treemem che
 7. **Atomic Operations**: No write leaves lingering `.tmp` files on disk, even if aborted or interrupted.
 8. **Append-Only Ledger**: Existing lines in `log/YYYY-MM-DD.md` are never edited or truncated.
 
----
-
-## 5. Quickstart in 3 Commands
-
-### Step 1: Install TreeMem
-Requires Python 3.10+. Install the published package:
-
-```bash
-pip install treemem-agent
-# or with uv
-uv pip install treemem-agent
-```
-
-Verify the install works:
-
-```bash
-treemem --help
-```
-
-Optional scoring/embedding upgrades are installed directly (there are no package extras). `scikit-learn` is optional: without it TreeMem falls back to lexical-only scoring and prints a warning; installing it enables hybrid TF-IDF scoring:
-
-```bash
-pip install scikit-learn        # hybrid TF-IDF + lexical scoring
-pip install sentence-transformers  # local dense embeddings
-```
-
-For development from source:
-
-```bash
-git clone https://github.com/Akshat-Rai0/treeMem.git
-cd treeMem
-uv venv && uv pip install -e .
-```
-
-### Step 2: Initialize a Vault
-Create a clean memory directory structure:
-
-```bash
-treemem init ./my_memory
-```
-
-This creates `./my_memory/summary.md` and `./my_memory/log/`.
-
-### Step 3: Launch the Live X-Ray Dashboard
-Run the dashboard server locally on port 8765:
-
-```bash
-treemem serve ./my_memory --port 8765
-```
-
-Open the authenticated URL printed in your terminal (e.g. `http://127.0.0.1:8765/?t=<token>`).
-
-> **Instant Demo**: To test the dashboard immediately without an agent or memory files:
-> ```bash
-> treemem serve --demo
-> ```
-> This loads an interactive sandbox with 28 topic nodes and plays an animated live recall sequence.
+For the full algorithm specification (storage/WAL formats, write path, gate scoring math, guided-descent loop, complexity analysis, privacy model), see [`docs/algorithm.md`](docs/algorithm.md). System wiring details are in [`docs/system-wiring.md`](docs/system-wiring.md) and dashboard internals in [`docs/UI.md`](docs/UI.md).
 
 ---
 
-## 6. Live X-Ray Dashboard
-
-TreeMem includes a local web dashboard with two write actions (summary edit with conflict detection, per-node compress) served directly by the server:
-
-- **Graph Canvas**: Interactive Cytoscape.js canvas supporting both top-down **Hierarchical Tree** and **Radial** layouts.
-- **Visual Encoding**:
-  - **Teal Glow**: Traversed nodes and edges in the current recall path.
-  - **Dashed Border**: Dirty nodes whose child facts have updated.
-  - **Lock Icon**: Private nodes protected from ancestor leaks.
-  - **Node Size**: Dynamically scaled based on token count (clamped 40–150 tokens).
-- **Inspector Panel**: Click any node to view its frontmatter metadata, summary, child teasers, and recent log events.
-- **Token Comparison Meter**: Shows exact tokens consumed by the current descent vs. a flat dump baseline of all leaf facts.
-- **Time-Travel Replay Bar**: Step through multi-hop recalls forward and backward, with adjustable playback speeds (0.5x, 1x, 2x).
-- **Health Indicator**: Real-time badge asserting invariant compliance (Green = Clean, Amber = Dirty nodes pending compression, Red = Invariant violation).
-
----
-
-## 7. MCP Tool Reference & Harness Configuration
-
-### Harness Setup (stdio Transport)
-
-Add TreeMem to your agent harness configuration (e.g. Claude Desktop, Antigravity, Cursor, or Devin):
-
-#### Claude Desktop (`claude_desktop_config.json`) / Antigravity (`mcp_config.json`):
-```json
-{
-  "mcpServers": {
-    "treemem": {
-      "command": "treemem",
-      "args": ["serve", "/absolute/path/to/my_memory", "--mcp"]
-    }
-  }
-}
-```
-
-#### Cursor (`.cursor/mcp.json`) / VS Code (`.vscode/mcp.json` or user settings):
-```json
-{
-  "servers": {
-    "treemem": {
-      "command": "treemem",
-      "args": ["serve", "/absolute/path/to/my_memory", "--mcp"]
-    }
-  }
-}
-```
-
-> With `pipx`/`uvx` installed, `"command": "uvx"` and `"args": ["--from", "treemem-agent", "treemem", "serve", "/absolute/path/to/my_memory", "--mcp"]` runs TreeMem without a local install.
-
-### The 12 MCP Tools
-
-| Tool | Parameters | Description |
-|:---|:---|:---|
-| `remember` | `fact: str, hint?: str, sensitivity?: str, supersedes?: str, retracts?: str, valid_from?: str, valid_to?: str` | Appends fact to today's log, returns entry ID and candidate topic paths. `sensitivity` can be "normal" (default) or "private". `supersedes`/`retracts` link this fact to an older `entry_id` (mutually exclusive); `valid_from`/`valid_to` set an ISO-8601 validity interval for `at=` queries. |
-| `retract` | `entry_id: str` | Tombstones a memory (delete/invalidate). The fact stays in the log but is hidden from reads unless `include_history=true`. |
-| `place` | `entry_id: str, path: str, sensitivity?: str, volatile?: bool` | Places fact into a leaf node and marks all ancestors `dirty`. `volatile` marks facts that can be transcluded without dirtying embedding parents. |
-| `recall` | `path: str = "/"`, `query?: str`, `follow?: bool`, `max_depth?: int`, `reveal?: bool`, `include_history?: bool`, `at?: str` | Reads node summary and 1-line child teasers (**never** child bodies). With `query` it adds the descent-gate verdict; with `follow=true` the server follows the gate read-only (never into private nodes) and returns where it stopped, in one call. `reveal=true` requests private details (honored only when server operator grants it). `include_history=true` shows superseded/retracted facts; `at=<ISO-8601>` returns facts valid at that time. |
-| `expand` | `path: str, reveal: bool = false, include_history?: bool, at?: str` | Drills down into child summaries or raw leaf facts. `reveal=true` is only honored when the server operator set `TREEMEM_ALLOW_REVEAL=1`; otherwise private content stays hidden and the result carries `reveal_denied`. `include_history`/`at` control superseded-fact and valid-time filtering as in `recall`. |
-| `compress` | `path: str, reveal: bool = false, include_history?: bool, at?: str` | Returns compression prompt and child text to clean a dirty node (Option A). `reveal=true` requests private details (honored only when server operator grants it). |
-| `auto_compress` | `path?: str` | (Optional) Compresses dirty nodes bottom-up using an external LLM (Groq); reads API keys from `.env`. |
-| `commit_summary` | `path: str, text: str` | Validates token cap, child list, and privacy before committing atomically. |
-| `search` | `query: str, limit: int = 10, reveal: bool = False, include_history?: bool, at?: str` | BM25 lexical search over log entries and leaves (fallback mechanism). Hits under private nodes are withheld unless `reveal=true` **and** the operator granted reveal (`TREEMEM_ALLOW_REVEAL=1`). Superseded/retracted hits are hidden unless `include_history=true`; `at=<ISO-8601>` filters by fact validity interval. |
-| `split` | `path: str, groups: dict` | Splits an overflowing node into subtopics to preserve branching caps. |
-| `rebuild` | `path?: str` | Reconstructs tree structure from append-only log files. Uses the placement journal as primary source, falling back to hints. |
-| `status` | *None* | Session-start health report with total nodes, facts, and dirty count. |
-
-**Reveal policy.** The model must not be able to grant itself access to private data, so `reveal=true` in a tool call is a *request*, not a switch. The MCP server honors it only when a human starts it with `TREEMEM_ALLOW_REVEAL=1`. Without that, `expand`, `compress`, and `search` return `reveal_denied: true` plus a note telling the agent to ask the user. Direct Python callers (tests, CLI, dashboard with its own token) use `TreeManager` directly and are not affected.
-
-**Privacy rules.** A node marked `sensitivity: private` hides its content from all read operations unless reveal is granted. Privacy is inherited: a normal node under a private parent is treated as private. The index withholds unplaced private entries from search. The AutoCompressor never sends private content to external LLMs unless reveal is granted. The placement journal records sensitivity so rebuild preserves it. `commit_summary` never trusts agent-written teasers for private children: the server overwrites them with `contains private details, expand to view` (the result lists `teasers_overwritten`), and teasers of normal children are scanned for exact private facts and private numbers (3+ digits) before the write is accepted.
-
-> **Note on Summarization Modes**:
-> * **Default Mode (Option A)**: TreeMem hosts zero models and requires zero external API keys. The client agent generates the summary text and commits it via `commit_summary`.
-> * **Pluggable Auto-Compressor (`auto_compress` / Option B)**: An optional background engine that uses an external LLM (Groq) to clean dirty nodes bottom-up. Requires `GROQ_API_KEY_1` or `GROQ_API_KEY` set in `.env` (which is git-ignored).
-
----
-
-## Path Names
-
-TreeMem path segments (node names) follow these rules:
-
-- **Length**: 1 to 100 characters after NFC Unicode normalization
-- **First character**: Must be a Unicode letter or digit (`str.isalnum()`)
-- **Allowed characters**: Letters, digits, combining marks (Unicode category starting with "M"), or: underscore (`_`), hyphen (`-`), dot (`.`), plus (`+`), hash (`#`), space
-- **No leading or trailing spaces**: Spaces are allowed only in the middle of the name
-- **No two consecutive dots**: `..` is forbidden within a segment
-- **Reserved names**: The segment `log` is reserved for the log directory
-- **Hidden files**: Segments starting with `.` are rejected
-- **Special characters**: `/`, `\`, NUL, and control characters are forbidden
-- **Maximum depth**: Paths can have at most 8 segments deep
-
-Examples of valid names: `node.js`, `C++`, `q3_résumé`, `मशीन लर्निंग`, `a.b+c#d`
-
-The entire path is normalized to NFC (Unicode composed form) so that `résumé` typed in different ways maps to the same directory.
-
-**Case collisions are rejected.** A name that differs from an existing sibling only by letter case (`docs` vs `Docs`) is refused by `place` and `split`, because case-insensitive filesystems (macOS default, Windows) would map both to one directory while the tree treated them as two nodes. The error names the existing spelling to use.
-
----
-
-## 8. Instruction-File Fallback (Zero-MCP Mode)
-
-If your harness does not support MCP or you prefer standard file execution, provide your agent with the following system prompt block (found in [`examples/AGENTS_md_block.md`](examples/AGENTS_md_block.md)):
-
-```markdown
-# TreeMem Memory Protocol
-
-You have access to a persistent hierarchical memory vault located at `memory/`.
-
-## 1. Reading Memory (Parent-First Descent)
-1. Read the root catalog first:
-   cat memory/summary.md
-2. Check if the root summary or child teasers under `## Children` answer the question.
-   If yes, STOP immediately (Parent-Stop).
-3. If more detail is required, inspect only the relevant child topic:
-   cat memory/<topic>/summary.md
-4. Only read leaf notes if raw facts are required.
-
-## 2. Storing New Facts
-1. Append to today's daily log file (`memory/log/YYYY-MM-DD.md`):
-   echo "- <next_id> | $(date -u +%H:%M:%SZ) | session=agent | fact: <text> | hint: <topic>" >> memory/log/$(date -u +%Y-%m-%d).md
-2. Place the fact in the appropriate leaf node:
-   echo "- <text> (log: $(date -u +%Y-%m-%d)#<next_id>)" >> memory/<topic>/summary.md
-3. Set `dirty: true` in the YAML frontmatter of the leaf node and all ancestor directories up to the root.
-```
-
----
-
-## 9. Vault Specification & File Formats
-
-### 1. Node Specification (`<path>/summary.md`)
-```markdown
----
-name: projects
-aliases: [software, coding, portfolio]
-dirty: false
-updated: 2026-10-23T12:00:00Z
-tokens: 82
-sensitivity: normal
-children_cap: 10
----
-Portfolio projects including TreeMem, an MCP hierarchical memory server.
-
-## Children
-- [[treemem]] - Hierarchical agent-writable memory system
-- [[sidecar]] - Molecular structure viewer plugin
-
-## Facts
-- Completed Phase 1 core storage and invariant tests (log: 2026-10-23#001)
-```
-
-### 2. Daily Log Specification (`log/YYYY-MM-DD.md`)
-```markdown
-- 001 | 10:12:03Z | session=default | fact: Building TreeMem MCP server | hint: projects/treemem
-- 002 | 10:15:22Z | session=default | fact: Favorite language is Python | hint: skills/python
-```
-
----
-
-## 10. CLI Reference
-
-```bash
-# Initialize a new empty vault
-treemem init [path]
-
-# Assert all 8 system invariants (exits 0 if clean, 1 if violated)
-treemem check [path]
-
-# Reconstruct all nodes and facts from the append-only daily logs
-# Uses the placement journal (.placements.jsonl) as primary source,
-# falling back to hints when no journal record exists.
-treemem rebuild [path]
-
-# Automatically compress dirty nodes bottom-up using server-side LLM (Option B)
-treemem compress [path] [--node path]
-
-# Start the local web dashboard (live views plus two write actions: summary edit with
-# conflict detection, and per-node compress). With --mcp it runs inside the MCP process.
-treemem serve [path] --port 8765
-
-# Start dashboard with background auto-compressor daemon active
-treemem serve [path] --auto-compress
-
-# Launch as a stdio MCP server for agent harnesses (dashboard runs in-process by default)
-# The dashboard URL is written to <vault>/.dashboard_url with mode 0o600
-treemem serve [path] --mcp
-
-# Launch as MCP server without the dashboard
-treemem serve [path] --mcp --no-dashboard
-
-# Launch interactive demo sandbox with pre-built sample memory
-treemem serve --demo
-```
-
----
-
-## 11. Benchmarks & Honest Evaluation
+## Benchmarks
 
 ### Real LLM Agent Benchmark (`qwen/qwen3.8-27b` via Groq)
 *Automated evaluation comparing single-prompt flat memory dump against autonomous TreeMem MCP tool descent ($n=12$ queries across identity, career, education, preferences, private finance, and out-of-domain negative controls):*
@@ -493,25 +491,46 @@ What this does and does not show:
 
 ---
 
-## 12. Testing & Crash Recovery
+## Development
+
+### Install from source
+
+```bash
+git clone https://github.com/Akshat-Rai0/treeMem.git
+cd treeMem
+uv sync
+```
+
+### Running tests
 
 The test suite covers unit behavior, concurrent writers, crash simulation, security, and randomized property sequences:
 
 ```bash
-PYTHONPATH=src python3 -m pytest tests/ -q
+uv run pytest -q
 ```
 
 ```
 ........................................................................ [100%]
-============================== 378 passed in 30.01s ==============================
+============================== 446 passed in 56.48s ==============================
 ```
 
 - **Crash Mid-Write Simulation**: Tests deliberately simulate process crashes (`SIGKILL` / interrupted writes) during atomic file operations to confirm that corruptions and stray `.tmp` files never persist.
 - **Property-Based Testing**: Randomized multi-step operations (`remember` $\to$ `place` $\to$ `recall` $\to$ `search`) verify that all 8 invariants hold under arbitrary mutation sequences.
 
+### Repository layout
+
+- `src/treemem/` — the package: MCP layer, tree manager, store, log writer, index, health checker, event bus, dashboard
+- `tests/` — pytest suite (unit, concurrency, crash recovery, security, property tests)
+- `bench/` — benchmark harnesses and committed result data
+- `benchmark_suite/` — budget-constrained retrieval benchmark
+- `docs/` — design docs: [`algorithm.md`](docs/algorithm.md), [`system-wiring.md`](docs/system-wiring.md), [`UI.md`](docs/UI.md), [`roadmap.md`](docs/roadmap.md), [`agent_eval_protocol.md`](docs/agent_eval_protocol.md)
+- `examples/` — [`AGENTS_md_block.md`](examples/AGENTS_md_block.md) zero-MCP instruction block
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
 ---
 
-## 13. Limitations & Known Issues
+## Limitations
 
 1. **Small Vaults Favor Flat Dump**: On vaults with fewer than ~30 facts, a single flat context dump is faster and consumes fewer total API wire tokens (9,858 vs 66,758 tokens) because multi-turn tool calling re-transmits tool definitions and system prompts on every hop.
 2. **The Agent Over-Descends**: Without single-call guided descent (`follow=True`), autonomous agents frequently take 4–6 tool calls when a parent summary was already sufficient to answer the question.
@@ -522,19 +541,27 @@ PYTHONPATH=src python3 -m pytest tests/ -q
 
 ---
 
-## 14. Roadmap
+## Roadmap
 
 - [x] **Phase 0**: Harness feasibility notes, prior art analysis, and sample vault.
 - [x] **Phase 1**: Atomic markdown store, daily log writer, branching enforcement, and 8 invariants.
-- [x] **Phase 2**: MCP server with 11 tools, BM25 indexing, and Option A agent summarization.
+- [x] **Phase 2**: MCP server with 12 tools, BM25 indexing, and Option A agent summarization.
 - [x] **Phase 3**: Event bus, SSE streaming, and Cytoscape.js X-Ray dashboard.
 - [x] **Phase 5**: Concurrency locking, crash recovery tests, and security hardening.
 - [x] **Phase 4**: Automated LongMemEval benchmark harness with real LLM inference.
 - [x] **v1.5**: Transclusion for volatile scalar facts (`![[node#line]]` markdown embeds).
 - [x] **v2**: Dense vector embeddings, real LLM large vault evaluation, and dashboard conflict handling.
 
+See [`docs/roadmap.md`](docs/roadmap.md) for the detailed roadmap.
+
+---
+
+## Contributing
+
+Contributions are welcome. Open an issue or pull request on [GitHub](https://github.com/Akshat-Rai0/treeMem).
+
 ---
 
 ## License
 
-Distributed under the [MIT License](LICENSE).
+Distributed under the [MIT License](LICENSE). See [CHANGELOG.md](CHANGELOG.md) for release notes.
