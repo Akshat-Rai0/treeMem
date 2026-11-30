@@ -7,6 +7,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)]()
 [![MCP: 2024-11-05](https://img.shields.io/badge/MCP-compatible-purple.svg)](https://modelcontextprotocol.io/)
+[![PyPI version](https://img.shields.io/pypi/v/treemem-agent.svg)](https://pypi.org/project/treemem-agent/)
+[![PyPI Python versions](https://img.shields.io/pypi/pyversions/treemem-agent.svg)](https://pypi.org/project/treemem-agent/)
 
 ---
 
@@ -127,7 +129,13 @@ pip install treemem-agent
 uv pip install treemem-agent
 ```
 
-Optional scoring/embedding upgrades are installed directly (there are no package extras):
+Verify the install works:
+
+```bash
+treemem --help
+```
+
+Optional scoring/embedding upgrades are installed directly (there are no package extras). `scikit-learn` is optional: without it TreeMem falls back to lexical-only scoring and prints a warning; installing it enables hybrid TF-IDF scoring:
 
 ```bash
 pip install scikit-learn        # hybrid TF-IDF + lexical scoring
